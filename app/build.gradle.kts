@@ -10,7 +10,7 @@ android {
         }
 
         // View Binding memungkinkan akses komponen UI dari XML Layout
-        // langsung melalui objek binding, tanpa findViewById()
+        // langsung melalui objek binding, tanpa  findViewById()
         buildFeatures {
             viewBinding = true
         }
@@ -66,4 +66,7 @@ dependencies {
 
     // Lifecycle
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+
+    //RecyclerView untuk daftar
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
 }

@@ -13,10 +13,13 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.a2511500027.mahasiswa.adapter.MahasiswaAdapter
 import com.a2511500027.mahasiswa.api.ApiConfig
 import com.a2511500027.mahasiswa.databinding.ActivityMainBinding
+import com.a2511500027.mahasiswa.model.Mahasiswa
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import retrofit2.HttpException
+import retrofit2.Response
 import java.io.IOException
 import java.net.SocketTimeoutException
 
@@ -26,30 +29,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adapter: MahasiswaAdapter
 
     //buka form, refresh jika form mengembalikan RESULT_OK
-    private val tambahLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()
-    ) {result ->
+    private val tambahLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             loadData()
         }
     }
 
-    // onCreate, setupRecyclerView, loadData, showDetail: sama seperti P10...
-
-    private fun setupActions() {
-        //ganti dari Toast ke pindah activity dengan intent
-        binding.btnTambah.setOnClickListener {
-            tambahLauncher.launch(
-                Intent(this, TambahMahasiswaActivity :: class.java)
-            )
-        }
-
-        binding.btnCari.setOnClickListener {
-            val keyword = binding.etSearch.text.toString().trim()
-            loadData(keyword.ifEmpty { null })
-        }
-
-        binding.btnReset.setOnClickListener {
-            binding.etSearch.text?.clear()
+    // P12: launcher edit, pola sama seperti tambah
+    private val editLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
             loadData()
         }
     }
@@ -64,11 +56,30 @@ class MainActivity : AppCompatActivity() {
         loadData()
     }
 
-    private fun setupRecycleView() {
-        //klik item -> GET by ID untuk detail (persiapan PUT/DELETE di P12)
-        adapter = MahasiswaAdapter { mahasiswa ->
-            showDetail(mahasiswa.id)
+    private fun setupActions() {
+        binding.btnTambah.setOnClickListener {
+            tambahLauncher.launch(
+                Intent(this, TambahMahasiswaActivity::class.java)
+            )
         }
+
+        binding.btnCari.setOnClickListener {
+            val keyword = binding.etSearch.text.toString().trim()
+            loadData(keyword.ifEmpty { null })
+        }
+
+        binding.btnReset.setOnClickListener {
+            binding.etSearch.text?.clear()
+            loadData()
+        }
+    }
+
+    private fun setupRecycleView() {
+        adapter = MahasiswaAdapter(
+            onItemClick = { mahasiswa -> showDetail(mahasiswa.id) },
+            onEdit = { mahasiswa -> bukaEdit(mahasiswa) },
+            onHapus = { mahasiswa -> konfirmasiHapus(mahasiswa) }
+        )
         binding.rvMahasiswa.layoutManager = LinearLayoutManager(this)
         binding.rvMahasiswa.adapter = adapter
     }
@@ -110,14 +121,14 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: SocketTimeoutException) {
                 binding.tvEmpty.visibility = View.VISIBLE
-                binding.tvEmpty.text = "Timeout - periksa IP & port sever."
+                binding.tvEmpty.text = "Timeout - periksa IP & port server."
             } catch (e: IOException) {
                 binding.tvEmpty.visibility = View.VISIBLE
                 binding.tvEmpty.text = "Gagal terhubung (${e.localizedMessage})"
-            }catch (e: HttpException) {
+            } catch (e: HttpException) {
                 binding.tvEmpty.visibility = View.VISIBLE
                 binding.tvEmpty.text = "Kesalahan HTTP (${e.code()})"
-            }catch (e: Exception) {
+            } catch (e: Exception) {
                 binding.tvEmpty.visibility = View.VISIBLE
                 binding.tvEmpty.text = "Terjadi kesalahan (${e.localizedMessage})"
             } finally {
@@ -125,45 +136,101 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
-    //Get by ID : dipanggil saat item diklik.
-    //Di P12 id ini dipakai untuk PUT/DELETE.
 
+    // Get by ID : dipanggil saat item diklik
     private fun showDetail(id: String) {
         lifecycleScope.launch {
             try {
-            val response = withContext(Dispatchers.IO) {
-                ApiConfig.getApiService().getDetailMahasiswa(id)
+                val response = withContext(Dispatchers.IO) {
+                    ApiConfig.getApiService().getDetailMahasiswa(id)
                 }
-            if (response.isSuccessful) {
-                val m = response.body()?.data
-                if (m != null) {
-                    AlertDialog.Builder(this@MainActivity)
-                    .setTitle(m.nama)
-                    .setMessage("ID: ${m.id}\nNIM: ${m.nim}\nJurusan:${m.jurusan}")
-
-                    .setPositiveButton("Tutup", null)
-                    .show()
+                if (response.isSuccessful) {
+                    val m = response.body()?.data
+                    if (m != null) {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle(m.nama)
+                            .setMessage("ID: ${m.id}\nNIM: ${m.nim}\nJurusan: ${m.jurusan}")
+                            .setPositiveButton("Tutup", null)
+                            .show()
                     } else {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Data tidak ditemukan",
-                    Toast.LENGTH_SHORT
-                    ).show()
+                        Toast.makeText(this@MainActivity, "Data tidak ditemukan", Toast.LENGTH_SHORT).show()
                     }
                 } else {
-                Toast.makeText(
-                    this@MainActivity,
-                "Detail gagal (HTTP ${response.code()})",
-                Toast.LENGTH_SHORT
-                ).show()
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Detail gagal (HTTP ${response.code()})",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             } catch (e: Exception) {
                 Toast.makeText(
                     this@MainActivity,
                     "Gagal memuat detail (${e.localizedMessage})",
                     Toast.LENGTH_SHORT
-                    ).show()
+                ).show()
             }
+        }
+    }
+
+    // P12: kirim data awal ke EditMahasiswaActivity
+    private fun bukaEdit(m: Mahasiswa) {
+        val intent = Intent(this, EditMahasiswaActivity::class.java).apply {
+            putExtra(EditMahasiswaActivity.EXTRA_ID, m.id)
+            putExtra(EditMahasiswaActivity.EXTRA_NAMA, m.nama)
+            putExtra(EditMahasiswaActivity.EXTRA_NIM, m.nim)
+            putExtra(EditMahasiswaActivity.EXTRA_JURUSAN, m.jurusan)
+        }
+        editLauncher.launch(intent)
+    }
+
+    // P12: DELETE dengan konfirmasi
+    private fun konfirmasiHapus(m: Mahasiswa) {
+        AlertDialog.Builder(this)
+            .setTitle("Hapus?")
+            .setMessage("Yakin hapus ${m.nama} (${m.nim})? Tindakan tidak bisa dibatalkan.")
+            .setPositiveButton("Hapus") { _, _ -> hapus(m.id) }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun hapus(id: String) {
+        lifecycleScope.launch {
+            try {
+                val response = withContext(Dispatchers.IO) {
+                    ApiConfig.getApiService().deleteMahasiswa(id)
+                }
+                if (response.isSuccessful && response.body()?.status == true) {
+                    Toast.makeText(this@MainActivity, "Dihapus", Toast.LENGTH_SHORT).show()
+                    loadData()
+                } else {
+                    val msg = if (response.body() != null) {
+                        response.body()?.message ?: response.message()
+                    } else {
+                        parseErrorMessage(response)
+                    }
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Gagal hapus (${response.code()}): $msg",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Gagal hapus (${e.localizedMessage})",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun parseErrorMessage(response: Response<*>): String {
+        return try {
+            val raw = response.errorBody()?.string()
+            if (raw.isNullOrEmpty()) return response.message()
+            JSONObject(raw).optString("message", response.message())
+        } catch (_: Exception) {
+            response.message()
         }
     }
 }

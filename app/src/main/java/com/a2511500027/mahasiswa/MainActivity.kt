@@ -1,8 +1,11 @@
 package com.a2511500027.mahasiswa
 
+import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -22,6 +25,35 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var adapter: MahasiswaAdapter
 
+    //buka form, refresh jika form mengembalikan RESULT_OK
+    private val tambahLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()
+    ) {result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            loadData()
+        }
+    }
+
+    // onCreate, setupRecyclerView, loadData, showDetail: sama seperti P10...
+
+    private fun setupActions() {
+        //ganti dari Toast ke pindah activity dengan intent
+        binding.btnTambah.setOnClickListener {
+            tambahLauncher.launch(
+                Intent(this, TambahMahasiswaActivity :: class.java)
+            )
+        }
+
+        binding.btnCari.setOnClickListener {
+            val keyword = binding.etSearch.text.toString().trim()
+            loadData(keyword.ifEmpty { null })
+        }
+
+        binding.btnReset.setOnClickListener {
+            binding.etSearch.text?.clear()
+            loadData()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -39,21 +71,6 @@ class MainActivity : AppCompatActivity() {
         }
         binding.rvMahasiswa.layoutManager = LinearLayoutManager(this)
         binding.rvMahasiswa.adapter = adapter
-    }
-
-    private fun setupActions() {
-        binding.btnTambah.setOnClickListener {
-            Toast.makeText(this, "Form tambah dibahas diP11", Toast.LENGTH_SHORT).show()
-        }
-
-        binding.btnCari.setOnClickListener {
-            val keyword = binding.etSearch.text.toString().trim()
-            loadData(keyword.ifEmpty {null})
-        }
-        binding.btnReset.setOnClickListener {
-            binding.etSearch.text?.clear()
-            loadData()
-        }
     }
 
     private fun loadData(keyword: String? = null) {
@@ -139,7 +156,7 @@ class MainActivity : AppCompatActivity() {
                 "Detail gagal (HTTP ${response.code()})",
                 Toast.LENGTH_SHORT
                 ).show()
-                146 }
+                }
             } catch (e: Exception) {
                 Toast.makeText(
                     this@MainActivity,
